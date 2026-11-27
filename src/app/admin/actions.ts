@@ -9,6 +9,8 @@ import { normalizeText } from "@/lib/catalog";
 import { resolveCategoryIconKey } from "@/lib/category-icons";
 import { HERO_IMAGE_LINK_ERROR, resolveHeroImageHref } from "@/lib/hero-links";
 import { getProductFieldErrors, parseProductCategoryIds, PRODUCT_INTEGER_MAX, type ProductFieldErrors, type ProductSaveResult } from "@/lib/product-validation";
+import { deleteStoredImage } from "@/infrastructure/storage/supabase-storage";
+import { enabled, maintenanceAdminPath } from "@/lib/maintenance";
 import type { AdminTableKey } from "@/application/admin-crud";
 import type { PoolClient } from "pg";
 
@@ -1034,6 +1036,10 @@ function getIdsPayload(formData: FormData) {
 
 function refreshAdminViews() {
   revalidatePath("/admin");
+  if (enabled(process.env.MAINTENANCE_MODE) && enabled(process.env.MAINTENANCE_ADMIN_ENABLED)) {
+    revalidatePath(maintenanceAdminPath());
+    revalidatePath("/maintenance-admin");
+  }
   revalidatePath("/");
   revalidatePath("/galeria");
   revalidatePath("/busqueda");
@@ -1074,7 +1080,7 @@ export async function saveAdminRecord(formData: FormData): Promise<ProductSaveRe
   refreshAdminViews();
 }
 
-export async function saveProductImage(productId: number, image: string | null) {
+export async function saveProductImage(productId: number, image: string | null, previousImage?: string | null) {
   await requireAdminViewer();
   await ensureDatabase();
 
@@ -1086,6 +1092,17 @@ export async function saveProductImage(productId: number, image: string | null) 
     `update products set image = $1, updated_at = now() where id = $2 and deleted_at is null`,
     [image, productId],
   );
+
+  if (previousImage && previousImage !== image) {
+    try {
+      await deleteStoredImage(previousImage, adminLog);
+    } catch (error) {
+      adminLog("delete-old-image-failed", {
+        productId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   refreshAdminViews();
 }

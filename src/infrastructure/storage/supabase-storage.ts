@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { extname } from "node:path";
+import { dirname, extname, resolve } from "node:path";
+import { posix as posixPath } from "node:path";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { Client as FtpClient } from "basic-ftp";
 import { createClient } from "@supabase/supabase-js";
+import { backupUpload } from "./upload-backup";
 
 let supabaseClient: ReturnType<typeof createClient> | null = null;
 
@@ -75,6 +81,80 @@ export type StoredFileResult = {
   size: number;
 };
 
+function shouldUseHostingerStorage() {
+  return (process.env.STORAGE_PROVIDER || "supabase").trim().toLowerCase() === "hostinger";
+}
+
+function getHostingerUploadDir() {
+  const directory = process.env.HOSTINGER_UPLOAD_DIR?.trim();
+  if (directory) return resolve(directory);
+
+  const candidates = [
+    resolve(process.cwd(), "../../public_html/uploads"),
+    resolve(process.cwd(), "../../../public_html/uploads"),
+    resolve(process.cwd(), "public_html/uploads"),
+  ];
+  const detected = candidates.find((candidate) => existsSync(candidate));
+  if (detected) return detected;
+
+  throw new Error("No se encontró public_html/uploads. Configure HOSTINGER_UPLOAD_DIR.");
+}
+
+function getHostingerPublicUrl(storagePath: string) {
+  const baseUrl = (process.env.HOSTINGER_UPLOAD_PUBLIC_URL || process.env.NEXT_PUBLIC_MEDIA_BASE_URL || "/uploads")
+    .trim()
+    .replace(/\/$/, "");
+  return `${baseUrl}/${storagePath.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+async function storeFileOnHostinger(
+  storagePath: string,
+  mimeType: string,
+  buffer: Buffer,
+  adminLog?: (stage: string, details?: Record<string, unknown>) => void,
+) {
+  const ftpHost = process.env.HOSTINGER_FTP_HOST?.trim();
+  const ftpUser = process.env.HOSTINGER_FTP_USER?.trim();
+  const ftpPassword = process.env.HOSTINGER_FTP_PASSWORD;
+
+  if (ftpHost && ftpUser && ftpPassword) {
+    await backupUpload(storagePath, buffer);
+    const client = new FtpClient();
+    client.ftp.verbose = false;
+    try {
+      const port = Number(process.env.HOSTINGER_FTP_PORT || 21);
+      const secure = (process.env.HOSTINGER_FTP_SECURE || "false").toLowerCase() === "true";
+      const remoteRoot = (process.env.HOSTINGER_FTP_REMOTE_DIR || "/public_html/uploads").trim().replace(/\\/g, "/").replace(/\/$/, "");
+      const remoteDirectory = posixPath.dirname(storagePath);
+      const remoteFileName = posixPath.basename(storagePath);
+
+      await client.access({ host: ftpHost, port, user: ftpUser, password: ftpPassword, secure });
+      await client.ensureDir(remoteRoot);
+      if (remoteDirectory !== ".") await client.ensureDir(remoteDirectory);
+      await client.uploadFrom(Readable.from(buffer), remoteFileName);
+
+      const publicUrl = getHostingerPublicUrl(storagePath);
+      adminLog?.("upload:stored-on-hostinger-ftp", { storagePath, publicUrl, mimeType, size: buffer.length });
+      return publicUrl;
+    } finally {
+      client.close();
+    }
+  }
+
+  const root = getHostingerUploadDir();
+  const target = resolve(root, storagePath);
+  if (target !== root && !target.startsWith(`${root}/`) && !target.startsWith(`${root}\\`)) {
+    throw new Error("La ruta de almacenamiento no es válida.");
+  }
+
+  await mkdir(dirname(target), { recursive: true });
+  await backupUpload(storagePath, buffer);
+  await writeFile(target, buffer, { flag: "w" });
+  const publicUrl = getHostingerPublicUrl(storagePath);
+  adminLog?.("upload:stored-on-hostinger", { storagePath, publicUrl, mimeType, size: buffer.length });
+  return publicUrl;
+}
+
 export async function storeFileOnSupabase(
   file: File,
   scope: string,
@@ -98,6 +178,11 @@ export async function storeFileOnSupabase(
     size: file.size,
     storagePath,
   });
+
+  if (shouldUseHostingerStorage()) {
+    const publicUrl = await storeFileOnHostinger(storagePath, mimeType, buffer, adminLog);
+    return { bucket: "uploads", storagePath, fileName, publicUrl, mimeType, size: buffer.length };
+  }
 
   try {
     const supabase = await ensurePublicBucket(bucket);
@@ -161,4 +246,88 @@ export async function storeImageOnSupabase(
 ) {
   const result = await storeFileOnSupabase(file, scope, fallbackName, adminLog);
   return result.publicUrl;
+}
+
+function getUploadStoragePath(image: string) {
+  const value = image.trim();
+  const supabaseMatch = value.match(/\/storage\/v1\/object\/public\/uploads\/(.+)$/);
+  if (supabaseMatch?.[1]) return decodeURIComponent(supabaseMatch[1].split("?")[0]);
+
+  try {
+    const pathname = new URL(value, "http://localhost").pathname;
+    const marker = "/uploads/";
+    const index = pathname.indexOf(marker);
+    if (index >= 0) return decodeURIComponent(pathname.slice(index + marker.length));
+  } catch {
+    // Se ignora una URL inválida; no se debe borrar una ruta desconocida.
+  }
+
+  return null;
+}
+
+export async function deleteStoredImage(image: string | null | undefined, adminLog?: (stage: string, details?: Record<string, unknown>) => void) {
+  if (!image?.trim()) return;
+  const storagePath = getUploadStoragePath(image);
+  if (!storagePath || !storagePath.startsWith("products/")) return;
+
+  if (shouldUseHostingerStorage()) {
+    const ftpHost = process.env.HOSTINGER_FTP_HOST?.trim();
+    const ftpUser = process.env.HOSTINGER_FTP_USER?.trim();
+    const ftpPassword = process.env.HOSTINGER_FTP_PASSWORD;
+
+    if (ftpHost && ftpUser && ftpPassword) {
+      const client = new FtpClient();
+      client.ftp.verbose = false;
+      try {
+        const port = Number(process.env.HOSTINGER_FTP_PORT || 21);
+        const secure = (process.env.HOSTINGER_FTP_SECURE || "false").toLowerCase() === "true";
+        const remoteRoot = (process.env.HOSTINGER_FTP_REMOTE_DIR || "/public_html/uploads").trim().replace(/\\/g, "/").replace(/\/$/, "");
+        await client.access({ host: ftpHost, port, user: ftpUser, password: ftpPassword, secure });
+        await client.ensureDir(remoteRoot);
+        await client.remove(storagePath);
+        adminLog?.("image:deleted-from-hostinger-ftp", { storagePath });
+      } finally {
+        client.close();
+      }
+      return;
+    }
+
+    const root = getHostingerUploadDir();
+    const target = resolve(root, storagePath);
+    if (target !== root && !target.startsWith(`${root}/`) && !target.startsWith(`${root}\\`)) return;
+    try {
+      await unlink(target);
+      adminLog?.("image:deleted-from-hostinger", { storagePath });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+    }
+    return;
+  }
+
+  const bucket = process.env.SUPABASE_STORAGE_BUCKET || "uploads";
+  const { error } = await getSupabaseClient().storage.from(bucket).remove([storagePath]);
+  if (error) throw error;
+  adminLog?.("image:deleted-from-supabase", { storagePath });
+}
+
+export async function downloadStoredFile(bucket: string, storagePath: string) {
+  if (shouldUseHostingerStorage() && (bucket || "uploads") === "uploads") {
+    const root = getHostingerUploadDir();
+    const target = resolve(root, storagePath);
+    if (target !== root && !target.startsWith(`${root}/`) && !target.startsWith(`${root}\\`)) {
+      throw new Error("La ruta de descarga no es válida.");
+    }
+
+    try {
+      return await readFile(target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+      // Las plantillas antiguas todavía pueden permanecer en Supabase mientras se copian.
+    }
+  }
+
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.storage.from(bucket || "uploads").download(storagePath);
+  if (error || !data) return null;
+  return Buffer.from(await data.arrayBuffer());
 }

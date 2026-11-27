@@ -646,7 +646,22 @@ function PackProductsField({
 }
 
 export function AdminWorkspace({ model }: { model: AdminCrudViewModel }) {
-  const { overview, tables, productSelectionRows } = model;
+  const { overview } = model;
+  const modelVersion = useMemo(() => Symbol("admin-model"), [model]);
+  // Keep successful image saves visible while the refreshed server model arrives.
+  // Overrides expire as soon as a new server model replaces their source model.
+  const [savedProductImages, setSavedProductImages] = useState<Record<string, { source: symbol; image: string | null }>>({});
+  const tables = useMemo(() => model.tables.map((table) => table.key !== "products" ? table : {
+    ...table,
+    rows: (table.rows as Record<string, unknown>[]).map((row) => {
+      const saved = savedProductImages[String(row.id)];
+      return saved?.source === modelVersion ? { ...row, image: saved.image } : row;
+    }),
+  }), [model, modelVersion, savedProductImages]);
+  const productSelectionRows = useMemo(() => model.productSelectionRows.map((product) => {
+    const saved = savedProductImages[String(product.id)];
+    return saved?.source === modelVersion ? { ...product, image: saved.image ?? undefined } : product;
+  }), [model, modelVersion, savedProductImages]);
   const router = useRouter();
   const initialTableKey = (tables.find((table) => table.key === "hero_slides")?.key ?? tables[0]?.key ?? "") as AdminTableKey;
 
@@ -764,7 +779,15 @@ export function AdminWorkspace({ model }: { model: AdminCrudViewModel }) {
         setSaveError(result.message || "Revis\u00e1 los campos marcados.");
         return;
       }
+      if (editor?.tableKey === "products" && editor.rowId) {
+        const image = editor.draft.image;
+        setSavedProductImages((current) => ({
+          ...current,
+          [editor.rowId]: { source: modelVersion, image: image === CLEAR_IMAGE_VALUE ? null : String(image || "") },
+        }));
+      }
       setEditor(null);
+      router.refresh();
     } catch {
       setSaveError("No se pudo guardar. Los datos siguen en el formulario; intent\u00e1 nuevamente.");
     } finally {
@@ -1394,7 +1417,11 @@ export function AdminWorkspace({ model }: { model: AdminCrudViewModel }) {
         <div className="fixed inset-0 z-[13000] flex items-start justify-center overflow-y-auto bg-[#2d1f1480] px-4 py-6 backdrop-blur-sm lg:px-8 lg:py-10">
           <ProductImageManager
             products={productSelectionRows}
-            onClose={() => setImageManagerOpen(false)}
+            onImageSaved={(productId, image) => {
+              setSavedProductImages((current) => ({ ...current, [String(productId)]: { source: modelVersion, image } }));
+              router.refresh();
+            }}
+            onClose={() => { setImageManagerOpen(false); router.refresh(); }}
           />
         </div>
       ) : null}

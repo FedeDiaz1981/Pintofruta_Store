@@ -10,6 +10,28 @@ const nextConfig: NextConfig = {
         hostname: "tjdbblgyyfmrxwduoyti.supabase.co",
         pathname: "/**",
       },
+      {
+        protocol: "https",
+        hostname: "pintofruta.com",
+        pathname: "/uploads/**",
+      },
+      {
+        protocol: "https",
+        hostname: "www.pintofruta.com",
+        pathname: "/uploads/**",
+      },
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "3000",
+        pathname: "/uploads/**",
+      },
+      {
+        protocol: "http",
+        hostname: "127.0.0.1",
+        port: "3000",
+        pathname: "/uploads/**",
+      },
     ],
   },
   experimental: {

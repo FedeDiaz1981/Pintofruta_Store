@@ -19,6 +19,7 @@ const rootItems = [
   "postcss.config.mjs",
   "next-env.d.ts",
   "README.md",
+  "docs",
   "AGENTS.md",
   "CLAUDE.md",
   "docker-compose.yml",
@@ -41,7 +42,13 @@ const excludedScriptItems = [
 async function copyItem(item) {
   const source = path.join(projectRoot, item);
   const target = path.join(packageRoot, item);
-  await cp(source, target, { recursive: true, dereference: true });
+  await cp(source, target, {
+    recursive: true,
+    dereference: true,
+    filter: (candidate) => !["public/uploads", "public/traspaso"].includes(
+      path.relative(projectRoot, candidate).split(path.sep).join("/"),
+    ),
+  });
 }
 
 async function main() {
@@ -55,6 +62,11 @@ async function main() {
   for (const item of excludedScriptItems) {
     await rm(path.join(packageRoot, item), { force: true });
   }
+
+  // Las imágenes persistentes se mantienen en Hostinger y no deben viajar en
+  // cada paquete de código ni sobrescribirse durante un redeploy.
+  await rm(path.join(packageRoot, "public", "uploads"), { recursive: true, force: true });
+  await rm(path.join(packageRoot, "public", "traspaso"), { recursive: true, force: true });
 
   const artifactsDirectory = path.join(projectRoot, "artifacts");
   const artifactFiles = await readdir(artifactsDirectory);

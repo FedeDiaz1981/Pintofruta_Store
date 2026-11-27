@@ -10,6 +10,7 @@ import { SiteBannerStrip } from "@/components/site/site-banner-strip";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { getCurrentViewer } from "@/infrastructure/auth/pintofruta-auth";
+import { enabled } from "@/lib/maintenance";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,18 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   await connection();
+  if (enabled(process.env.MAINTENANCE_MODE)) {
+    const viewer = await getCurrentViewer();
+    return (
+      <html lang="es" data-theme="caramellatte">
+        <body className="min-h-screen bg-[#f5ecdc] text-base-content">
+          <ViewerProvider initialViewer={viewer}>
+            <CartProvider><main className="p-4 lg:p-8">{children}</main></CartProvider>
+          </ViewerProvider>
+        </body>
+      </html>
+    );
+  }
   const banners = await getActiveSiteBanners();
   const menus = await getDynamicHeaderMenus();
   const viewer = await getCurrentViewer();

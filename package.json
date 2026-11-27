@@ -8,6 +8,7 @@
     "hostinger:package": "node scripts/package-hostinger.mjs",
     "hostinger:package:source": "node scripts/package-hostinger-source.mjs",
     "robot:instagram-images": "node scripts/instagram-image-robot.mjs",
+    "robot:local-product-images": "node scripts/local-product-image-assistant.mjs",
     "robot:instagram-images:batches": "node scripts/instagram-image-robot-batches.mjs",
     "robot:instagram-index": "node scripts/instagram-image-robot.mjs --index-only",
     "bootstrap:admin": "node scripts/bootstrap-admin-user.mjs",
@@ -29,6 +30,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.110.8",
     "@xmldom/xmldom": "^0.9.12",
+    "basic-ftp": "^5.3.1",
     "daisyui": "^5.6.17",
     "embla-carousel-react": "^8.6.0",
     "exceljs": "^4.4.0",

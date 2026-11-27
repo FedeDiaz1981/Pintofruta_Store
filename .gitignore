@@ -40,6 +40,11 @@ dev-server*.log
 /reports/
 /*.traineddata
 /tmp-*.png
+/.tmp/
+
+# Runtime uploads and local image candidates are managed separately from source.
+/public/uploads/
+/public/traspaso/
 
 # env files (can opt-in for committing if needed)
 .env*

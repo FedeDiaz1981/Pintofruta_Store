@@ -1,6 +1,5 @@
-import { createSupabaseServiceClient } from "@/infrastructure/auth/pintofruta-auth";
 import { postgresPool } from "@/infrastructure/db/postgres";
-import { storeFileOnSupabase } from "@/infrastructure/storage/supabase-storage";
+import { downloadStoredFile, storeFileOnSupabase } from "@/infrastructure/storage/supabase-storage";
 
 export type OrderTemplateAudience = "guest" | "member";
 
@@ -70,14 +69,8 @@ export async function listOrderExcelTemplates() {
 }
 
 export async function downloadOrderExcelTemplate(record: OrderExcelTemplateRecord) {
-  const supabase = createSupabaseServiceClient();
-  const { data, error } = await supabase.storage.from(record.storage_bucket || "uploads").download(record.storage_path);
-
-  if (error || !data) {
-    return null;
-  }
-
-  const buffer = Buffer.from(await data.arrayBuffer());
+  const buffer = await downloadStoredFile(record.storage_bucket || "uploads", record.storage_path);
+  if (!buffer) return null;
   return {
     buffer,
     fileName: record.file_name,

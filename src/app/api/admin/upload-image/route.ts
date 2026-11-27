@@ -38,15 +38,15 @@ export async function POST(request: Request) {
 
     const publicUrl = await storeImageOnSupabase(fileEntry, scope, fallbackName, adminLog);
 
-    if (!publicUrl.startsWith("http")) {
-      throw new Error("No se pudo guardar la imagen en Supabase Storage.");
+    if (!publicUrl.startsWith("http") && !publicUrl.startsWith("/")) {
+      throw new Error("No se pudo guardar la imagen en el almacenamiento configurado.");
     }
 
     adminLog("request:done", {
       scope,
       fallbackName,
       fileName: fileEntry.name,
-      hasPublicUrl: publicUrl.startsWith("http"),
+      hasPublicUrl: publicUrl.startsWith("http") || publicUrl.startsWith("/"),
     });
 
     return Response.json({
