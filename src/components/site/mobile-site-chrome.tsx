@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import type { DynamicHeaderMenu } from "@/application/catalog";
-import { AuthModal } from "@/components/auth/auth-modal";
 import { useViewer } from "@/components/auth/viewer-provider";
 import { MobileCartButton } from "@/components/cart/mobile-cart-button";
 import { buttonVariants } from "@/components/ui/button";
@@ -190,7 +189,6 @@ export function MobileSiteChrome({ menus }: MobileSiteChromeProps) {
         </div>
       </div>
 
-      <AuthModal toggleId="mobile-login-toggle" />
       <MobileSearchModal open={searchOpen} onOpenChange={setSearchOpen} />
     </>
   );

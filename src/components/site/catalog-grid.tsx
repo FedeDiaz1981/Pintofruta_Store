@@ -11,10 +11,10 @@ function getColumnClass(columns: number) {
   }
 
   if (columns >= 4) {
-    return "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+    return "grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
   }
 
-  return "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
+  return "grid-cols-2 sm:grid-cols-2 lg:grid-cols-3";
 }
 
 export function CatalogGrid({ products, columns = 3 }: { products: ProductItem[]; columns?: number }) {

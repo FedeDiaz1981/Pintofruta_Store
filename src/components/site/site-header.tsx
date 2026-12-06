@@ -7,7 +7,6 @@ import { useCallback, useEffect, useRef, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import type { DynamicHeaderMenu } from "@/application/catalog";
-import { AuthModal } from "@/components/auth/auth-modal";
 import { useViewer } from "@/components/auth/viewer-provider";
 import { CartButton } from "@/components/cart/cart-button";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -222,7 +221,6 @@ export function SiteHeader({ menus }: SiteHeaderProps) {
         </div>
       </header>
 
-      <AuthModal toggleId="desktop-login-toggle" />
     </>
   );
 }

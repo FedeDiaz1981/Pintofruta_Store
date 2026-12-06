@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { Plus } from "lucide-react";
+import { useState, type MouseEvent } from "react";
 import { useViewer } from "@/components/auth/viewer-provider";
 import { useCart } from "@/components/cart/cart-context";
 import { CartAddButton } from "@/components/cart/cart-add-button";
@@ -25,7 +26,7 @@ export function ProductCard({
   onSelect?: (product: ProductItem) => void;
 }) {
   const [quickQuantity, setQuickQuantity] = useState(1);
-  const { items } = useCart();
+  const { items, addItem, updateQuantity, removeItem } = useCart();
   const viewer = useViewer();
   const isNew = isNewArrival({
     createdAt: product.createdAt,
@@ -36,9 +37,33 @@ export function ProductCard({
   const cartQuantity = items.find((item) => item.kind === "product" && item.sku === product.sku)?.quantity ?? 0;
   const unitPrice = resolveProductUnitPrice(product, viewer);
   const cartSubtotal = cartQuantity * unitPrice;
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
+
+  const stopCardClick = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const addMobileUnit = (event: MouseEvent) => {
+    stopCardClick(event);
+    if (isOutOfStock) return;
+    addItem(product, 1);
+    setMobileControlsOpen(true);
+  };
+
+  const decreaseMobileUnit = (event: MouseEvent) => {
+    stopCardClick(event);
+    if (cartQuantity <= 1) {
+      removeItem(product.sku);
+      setMobileControlsOpen(false);
+      return;
+    }
+    updateQuantity(product.sku, cartQuantity - 1);
+  };
 
   return (
-    <article className="group flex h-full min-h-[24.5rem] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-[rgba(74,57,38,0.16)] bg-white shadow-[0_10px_28px_rgba(74,57,38,0.08)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(74,57,38,0.14)]">
+    <>
+    <article className="group hidden h-full min-h-[24.5rem] min-w-0 flex-col overflow-hidden rounded-[1.5rem] border border-[rgba(74,57,38,0.16)] bg-white shadow-[0_10px_28px_rgba(74,57,38,0.08)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(74,57,38,0.14)] md:flex">
       <button
         type="button"
         onClick={() => {
@@ -141,5 +166,70 @@ export function ProductCard({
         </div>
       </div>
     </article>
+
+    <article className="relative flex min-w-0 flex-col overflow-hidden rounded-[0.9rem] border border-[rgba(74,57,38,0.14)] bg-white shadow-[0_5px_16px_rgba(74,57,38,0.08)] md:hidden">
+      <button
+        type="button"
+        onClick={() => {
+          if (!isOutOfStock) onSelect?.(product);
+        }}
+        className={`block w-full text-left ${isOutOfStock ? "cursor-not-allowed" : ""}`}
+        disabled={isOutOfStock}
+        aria-disabled={isOutOfStock}
+      >
+        <div className="relative aspect-square w-full overflow-hidden bg-[linear-gradient(180deg,rgba(252,249,243,1),rgba(246,240,230,1))]">
+          <div className="absolute inset-1.5 overflow-hidden rounded-[0.7rem] bg-white">
+            <Image
+              src={publicAsset(product.image)}
+              alt={product.name}
+              fill
+              className="object-contain p-1.5"
+              sizes="33vw"
+            />
+          </div>
+
+          {isOutOfStock ? (
+            <span className="absolute left-1.5 top-1.5 rounded-full bg-[#d84b39] px-1.5 py-1 text-[7px] font-black uppercase tracking-[0.08em] text-white">
+              Agotado
+            </span>
+          ) : null}
+        </div>
+      </button>
+
+      {!isOutOfStock ? (
+        mobileControlsOpen && cartQuantity > 0 ? (
+          <div className="absolute right-1.5 top-1.5 z-20 flex items-center gap-1 rounded-full border border-[rgba(74,57,38,0.12)] bg-white/95 p-1 shadow-[0_5px_14px_rgba(74,57,38,0.18)] backdrop-blur">
+            <button type="button" onClick={decreaseMobileUnit} className="flex h-6 w-6 items-center justify-center rounded-full text-sm font-bold text-[var(--pf-text)]" aria-label="Restar una unidad">−</button>
+            <span className="min-w-4 text-center text-xs font-black text-[var(--pf-text)]">{cartQuantity}</span>
+            <button type="button" onClick={addMobileUnit} className="flex h-6 w-6 items-center justify-center rounded-full text-sm font-bold text-[var(--pf-primary-darker)]" aria-label="Sumar una unidad">+</button>
+          </div>
+        ) : (
+          <button type="button" onClick={addMobileUnit} className="absolute right-1.5 top-1.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--pf-primary)] text-white shadow-[0_5px_12px_rgba(74,57,38,0.2)]" aria-label={`Agregar ${product.name} al carrito`}>
+            <Plus className="size-5" strokeWidth={2.5} />
+          </button>
+        )
+      ) : null}
+
+      <button
+        type="button"
+        onClick={() => {
+          if (!isOutOfStock) onSelect?.(product);
+        }}
+        className={`min-w-0 px-2 pb-2.5 pt-2 text-left ${isOutOfStock ? "cursor-not-allowed" : ""}`}
+        disabled={isOutOfStock}
+        aria-disabled={isOutOfStock}
+      >
+        <h3 title={product.name} className="text-[0.72rem] font-bold leading-[1.15] text-[var(--pf-text)] [overflow-wrap:anywhere]">
+          {product.name}
+        </h3>
+        <p className="mt-1 line-clamp-1 text-[0.64rem] leading-tight text-[var(--pf-muted)]">
+          {product.description || product.presentation || "Producto"}
+        </p>
+        <p className="mt-1 text-[0.78rem] font-black leading-none text-[var(--pf-primary-darker)]">
+          {formatCurrency(unitPrice)}
+        </p>
+      </button>
+    </article>
+    </>
   );
 }

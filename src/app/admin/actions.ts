@@ -511,6 +511,18 @@ async function upsertAuthUser(email: string, password: string, existingAuthUserI
 }
 
 async function saveUser(record: PayloadRecord) {
+  const isNewUser = !toStringValue(record.id);
+  const missingFields = [
+    ["name", "Nombre"],
+    ["email", "Correo electr\u00f3nico"],
+    ["role", "Rol"],
+    ...(isNewUser ? [["password", "Contrase\u00f1a"]] : []),
+  ].filter(([key]) => !toStringValue(record[key]));
+
+  if (missingFields.length > 0) {
+    throw new Error(`Complet\u00e1 los campos obligatorios: ${missingFields.map(([, label]) => label).join(", ")}.`);
+  }
+
   const id = record.id ? toNumber(record.id) : await nextNumericId("users");
   const existingResult = await postgresPool!.query<{
     auth_user_id: string | null;
@@ -1076,7 +1088,20 @@ export async function saveAdminRecord(formData: FormData): Promise<ProductSaveRe
   }
 
   await ensureDatabase();
-  await saveRow(table, payload);
+  try {
+    await saveRow(table, payload);
+  } catch (error) {
+    if (table === "users") {
+      return {
+        ok: false,
+        errors: {},
+        message: error instanceof Error
+          ? error.message
+          : "No se pudo guardar el usuario. Revisá los campos e intentá nuevamente.",
+      };
+    }
+    throw error;
+  }
   refreshAdminViews();
 }
 

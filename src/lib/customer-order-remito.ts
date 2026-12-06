@@ -25,7 +25,13 @@ export function addCustomerOrderRemito(workbook: ExcelJS.Workbook, sourceLastRow
   }
   for (const merge of template.remito.merges) remito.mergeCellsWithoutStyle(merge);
   remito.getCell("A1").value = `REMITO    ${date}`;
-  remito.getCell("A2").value = { formula: `TRIM('PEDIDO CLIENTE'!C5&"   "&'PEDIDO CLIENTE'!C8&IF('PEDIDO CLIENTE'!C4="","","   CUIT "&'PEDIDO CLIENTE'!C4))`, result: "" };
+  // Keep the customer header formula deliberately simple and guarded. Some
+  // Excel/LibreOffice versions were returning #REF! for the previous nested
+  // IF expression when the merged input cells were still empty.
+  remito.getCell("A2").value = {
+    formula: `IFERROR(TRIM('PEDIDO CLIENTE'!C5&"   "&'PEDIDO CLIENTE'!C8&IF(LEN('PEDIDO CLIENTE'!C4)>0,"   CUIT "&'PEDIDO CLIENTE'!C4,"")),"")`,
+    result: "",
+  };
   remito.getCell("A3").value = { formula: `TRIM('PEDIDO CLIENTE'!C6&"   "&'PEDIDO CLIENTE'!C7)`, result: "" };
   for (let column = 1; column <= 4; column++) {
     const cell = remito.getRow(5).getCell(column);

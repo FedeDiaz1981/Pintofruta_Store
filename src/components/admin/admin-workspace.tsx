@@ -788,8 +788,8 @@ export function AdminWorkspace({ model }: { model: AdminCrudViewModel }) {
       }
       setEditor(null);
       router.refresh();
-    } catch {
-      setSaveError("No se pudo guardar. Los datos siguen en el formulario; intent\u00e1 nuevamente.");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se pudo guardar. Los datos siguen en el formulario; intent\u00e1 nuevamente.");
     } finally {
       savingRef.current = false;
     }
