@@ -458,6 +458,10 @@ function getRowId(table: AdminTableDefinition, row: Record<string, unknown>) {
 }
 
 function isVisibleAdminRow(tableKey: AdminTableKey, row: Record<string, unknown>) {
+  if (tableKey === "users") {
+    return true;
+  }
+
   if (tableKey === "brands") {
     return row.active !== false;
   }
