@@ -1,12 +1,13 @@
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
 import type JSZip from "jszip";
 import { CUSTOMER_ORDER_VBA_PROJECT_BASE64 } from "@/lib/customer-order-vba-project";
+import { CUSTOMER_ORDER_CART_VBA_PROJECT_BASE64 } from "@/lib/customer-order-cart-vba-project";
 
 export const CUSTOMER_ORDER_CONTENT_TYPE = "application/vnd.ms-excel.sheet.macroEnabled.12";
 const SHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-export async function attachCustomerOrderMacros(zip: JSZip, lastRemitoRow: number) {
+export async function attachCustomerOrderMacros(zip: JSZip, lastRemitoRow: number, enableManualAddRow = false) {
   const parser = new DOMParser();
   const serializer = new XMLSerializer();
   const readXml = async (name: string) => {
@@ -36,6 +37,13 @@ export async function attachCustomerOrderMacros(zip: JSZip, lastRemitoRow: numbe
       const following = new Set(["printOptions", "pageMargins", "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "customProperties", "cellWatches", "ignoredErrors", "smartTags", "drawing", "legacyDrawing", "legacyDrawingHF", "picture", "oleObjects", "controls", "webPublishItems", "tableParts", "extLst"]);
       const before = Array.from(root.childNodes).find(node => node.nodeType === 1 && following.has(node.localName ?? ""));
       root.insertBefore(hyperlinks, before ?? null);
+      if (enableManualAddRow) {
+        const button = document.createElementNS(SHEET_NS, "hyperlink");
+        button.setAttribute("ref", "E4");
+        button.setAttribute("location", "'REMITO'!A6");
+        button.setAttribute("tooltip", "Agregar producto manual");
+        hyperlinks.appendChild(button);
+      }
     }
     writeXml(name, document);
   }
@@ -56,5 +64,8 @@ export async function attachCustomerOrderMacros(zip: JSZip, lastRemitoRow: numbe
   relationship.setAttribute("Target", "vbaProject.bin");
   relationships.documentElement!.appendChild(relationship);
   writeXml("xl/_rels/workbook.xml.rels", relationships);
-  zip.file("xl/vbaProject.bin", Buffer.from(CUSTOMER_ORDER_VBA_PROJECT_BASE64, "base64"));
+  zip.file(
+    "xl/vbaProject.bin",
+    Buffer.from(enableManualAddRow ? CUSTOMER_ORDER_CART_VBA_PROJECT_BASE64 : CUSTOMER_ORDER_VBA_PROJECT_BASE64, "base64"),
+  );
 }

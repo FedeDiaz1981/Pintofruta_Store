@@ -8,7 +8,13 @@ const border: Partial<ExcelJS.Borders> = {
   right: { style: "thin", color: { argb: "FF939DA4" } },
 };
 
-export function addCustomerOrderRemito(workbook: ExcelJS.Workbook, sourceLastRow: number, productCount: number, date: string) {
+export function addCustomerOrderRemito(
+  workbook: ExcelJS.Workbook,
+  sourceLastRow: number,
+  productCount: number,
+  date: string,
+  options: { enableManualAddRow?: boolean } = {},
+) {
   const remito = workbook.addWorksheet("REMITO", {
     views: [{ state: "normal", activeCell: "A1", zoomScale: 90 }],
     pageSetup: { ...template.remito.pageSetup, printTitlesRow: "1:5" } as Partial<ExcelJS.PageSetup>,
@@ -50,8 +56,16 @@ export function addCustomerOrderRemito(workbook: ExcelJS.Workbook, sourceLastRow
   remito.getCell("E5").value = "Quitar";
   remito.getCell("E5").style = structuredClone(remito.getCell("D5").style);
   remito.getCell("E5").alignment = { horizontal: "center", vertical: "middle" };
+  if (options.enableManualAddRow) {
+    remito.getCell("E4").value = "＋ AGREGAR PRODUCTO";
+    remito.getCell("E4").font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
+    remito.getCell("E4").alignment = { horizontal: "center", vertical: "middle" };
+    remito.getCell("E4").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDDEBF7" } };
+    remito.getCell("E4").border = border;
+  }
   workbook.definedNames.add("'REMITO'!$E$5", "PedidoQuitar");
   workbook.definedNames.add("'REMITO'!$F$5", "PedidoOrigen");
+  workbook.definedNames.add(`'REMITO'!$A$${lastRow}`, "RemitoTotal");
   workbook.definedNames.add(indices, "PedidoIndice");
   for (let number = 6; number <= lastRow; number++) {
     const position = number - 5;

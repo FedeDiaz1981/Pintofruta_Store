@@ -1,8 +1,15 @@
 ﻿import { appendFileSync } from "node:fs";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import type { OrderExcelRequestItem } from "@/lib/order-excel";
+import { buildOrderExcelFile, type OrderExcelRequestItem } from "@/lib/order-excel";
 import { sendOrderExcelByEmail } from "@/lib/order-email";
+import { postgresPool } from "@/infrastructure/db/postgres";
+import {
+  buildCustomerOrderFile,
+  CUSTOMER_ORDER_CONTENT_TYPE,
+  CUSTOMER_ORDER_PRODUCTS_SQL,
+  type CustomerOrderProduct,
+} from "@/lib/customer-order";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -144,7 +151,6 @@ async function handleExcelExport(request: Request) {
   console.info("[pedido/excel] request:entered");
   trace("request:entered");
   trace("import:order-excel:start");
-  const { buildOrderExcelFile } = await import("@/lib/order-excel");
   trace("import:order-excel:done");
 
   const body = await readRequestBody(request);
@@ -241,11 +247,33 @@ async function handleExcelExport(request: Request) {
     },
   });
 
+  let customerOrderFile: Awaited<ReturnType<typeof buildCustomerOrderFile>> | null = null;
   try {
+    if (!postgresPool) {
+      throw new Error("DATABASE_URL no está configurada.");
+    }
+    const customerOrderProducts = await postgresPool.query<CustomerOrderProduct>(CUSTOMER_ORDER_PRODUCTS_SQL);
+    customerOrderFile = await buildCustomerOrderFile(
+      customerOrderProducts.rows,
+      exportResult.audience === "member" ? "member" : "public",
+      {
+        selections: exportResult.lines.map(line => ({
+          sku: line.kind === "product" ? line.sku : null,
+          name: line.name,
+          quantity: line.quantity,
+        })),
+        customerDetails: parsedBody.customerDetails,
+        enableManualAddRow: true,
+      },
+    );
+    trace("build:customer-order:done", {
+      audience: exportResult.audience,
+      productCount: customerOrderFile.productCount,
+    });
     const mailResult = await sendOrderExcelByEmail({
-      fileName: exportResult.fileName,
-      contentType: exportResult.contentType,
-      buffer: exportResult.buffer,
+      fileName: customerOrderFile.fileName,
+      contentType: CUSTOMER_ORDER_CONTENT_TYPE,
+      buffer: customerOrderFile.buffer,
       itemCount: exportResult.lines.length,
       viewerName: viewer?.name ?? null,
       viewerEmail: viewer?.email ?? null,
@@ -255,15 +283,15 @@ async function handleExcelExport(request: Request) {
 
     if (!mailResult.sent) {
       trace("email:skipped", mailResult);
-      return new NextResponse(new Uint8Array(exportResult.buffer), {
+      return new NextResponse(new Uint8Array(customerOrderFile.buffer), {
         status: 200,
         headers: {
-          "Content-Type": exportResult.contentType,
-          "Content-Disposition": `attachment; filename="${exportResult.fileName}"`,
+          "Content-Type": CUSTOMER_ORDER_CONTENT_TYPE,
+          "Content-Disposition": `attachment; filename="${customerOrderFile.fileName}"`,
           "Cache-Control": "no-store",
           "X-Email-Sent": "false",
           "X-Email-Error": encodeURIComponent(mailResult.reason || "No se pudo enviar el pedido por mail."),
-          "X-File-Name": exportResult.fileName,
+          "X-File-Name": customerOrderFile.fileName,
         },
       });
     }
@@ -276,17 +304,18 @@ async function handleExcelExport(request: Request) {
       message: error instanceof Error ? error.message : String(error),
     });
 
-    return new NextResponse(new Uint8Array(exportResult.buffer), {
+    const fallbackFile = customerOrderFile ?? exportResult;
+    return new NextResponse(new Uint8Array(fallbackFile.buffer), {
       status: 200,
       headers: {
-        "Content-Type": exportResult.contentType,
-        "Content-Disposition": `attachment; filename="${exportResult.fileName}"`,
+        "Content-Type": customerOrderFile ? CUSTOMER_ORDER_CONTENT_TYPE : exportResult.contentType,
+        "Content-Disposition": `attachment; filename="${fallbackFile.fileName}"`,
         "Cache-Control": "no-store",
         "X-Email-Sent": "false",
         "X-Email-Error": encodeURIComponent(
           error instanceof Error ? error.message : "No se pudo enviar el pedido por mail.",
         ),
-        "X-File-Name": exportResult.fileName,
+        "X-File-Name": fallbackFile.fileName,
       },
     });
   }
